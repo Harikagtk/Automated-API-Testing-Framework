@@ -37,6 +37,8 @@ const loading = ref({
   download: false,
 });
 
+const isProcessing = computed(() => loading.value.analyze || loading.value.generate || loading.value.run);
+
 
 const operationList = computed(() => {
   if (!analysis.value?.operations) return [];
@@ -151,18 +153,19 @@ async function handleDownload(format) {
   loading.value.download = true;
 
   try {
-    const blob = await downloadReport(runResult.value.runId, format);
-    triggerDownload(blob, `test-report-${runResult.value.runId}.${format === 'pdf' ? 'pdf' : 'html'}`);
-  } catch {
     if (format === 'html') {
       const html = buildLocalHtmlReport(runResult.value);
       const blob = new Blob([html], { type: 'text/html' });
       triggerDownload(blob, `test-report-${runResult.value.runId}.html`);
       alertMessage.value = 'Downloaded a locally generated HTML report from current dashboard data.';
-    } else {
-      alertMessage.value =
-        'PDF export is handled by the backend. If the backend is unreachable, HTML export still falls back to the local dashboard data.';
+      return;
     }
+
+    const blob = await downloadReport(runResult.value.runId, format);
+    triggerDownload(blob, `test-report-${runResult.value.runId}.${format === 'pdf' ? 'pdf' : 'html'}`);
+  } catch {
+    alertMessage.value =
+      'PDF export is handled by the backend. If the backend is unreachable, HTML export is generated locally from the dashboard data.';
   } finally {
     loading.value.download = false;
   }
@@ -285,7 +288,7 @@ function buildLocalHtmlReport(result) {
 
     <main class="layout">
       <section class="left-column stack-lg">
-        <SpecUploader :loading="loading.analyze" @analyze="handleAnalyze" />
+        <SpecUploader :loading="isProcessing" @analyze="handleAnalyze" />
 
         <section class="card stack-sm" v-if="analysis">
           <div class="row spread center">
@@ -334,9 +337,6 @@ function buildLocalHtmlReport(result) {
         <section class="card row gap-sm wrap" v-if="runResult">
           <button class="btn btn-secondary" :disabled="loading.download" @click="handleDownload('html')">
             {{ loading.download ? 'Preparing...' : 'Download HTML Report' }}
-          </button>
-          <button class="btn btn-ghost" :disabled="loading.download" @click="handleDownload('pdf')">
-            Download PDF Report
           </button>
         </section>
 

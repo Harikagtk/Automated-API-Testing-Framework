@@ -14,6 +14,11 @@ router = APIRouter(prefix='/api')
 # In-memory fallback for environments where MongoDB is unavailable.
 RUN_CACHE: dict[str, dict] = {}
 
+
+async def _ensure_mongo():
+    await mongo_store.ensure_connected()
+    return mongo_store.db
+
 @router.post('/spec/analyze')
 async def analyze_spec(request: Request):
     content_type = request.headers.get('content-type', '').lower()
@@ -53,9 +58,10 @@ async def analyze_spec(request: Request):
         'rawSpecText': json.dumps(summary['rawSpec']),
     }
 
-    if mongo_store.db is not None:
+    db = await _ensure_mongo()
+    if db is not None:
         try:
-            await mongo_store.db.specifications.insert_one(doc)
+            await db.specifications.insert_one(doc)
         except PyMongoError:
             # Non-fatal for analyze response; generation can still use client-provided spec text.
             pass
@@ -95,8 +101,9 @@ async def generate_tests(payload: GeneratePayload):
         summary = None
 
     if summary is None:
-        if mongo_store.db is not None:
-            latest = await mongo_store.db.specifications.find_one(sort=[('uploadedAt', -1)])
+        db = await _ensure_mongo()
+        if db is not None:
+            latest = await db.specifications.find_one(sort=[('uploadedAt', -1)])
             raw_spec_text = (latest or {}).get('rawSpecText')
             if isinstance(raw_spec_text, str) and raw_spec_text.strip():
                 summary = summarize_spec(json.loads(raw_spec_text))
@@ -130,8 +137,9 @@ async def execute_tests_route(payload: ExecutePayload):
 
     RUN_CACHE[run_result['runId']] = run_document
 
-    if mongo_store.db is not None:
-        await mongo_store.db.test_runs.insert_one(run_document)
+    db = await _ensure_mongo()
+    if db is not None:
+        await db.test_runs.insert_one(run_document)
 
     return run_result
 
@@ -139,8 +147,9 @@ async def execute_tests_route(payload: ExecutePayload):
 @router.get('/runs')
 async def get_runs():
     runs = []
-    if mongo_store.db is not None:
-        cursor = mongo_store.db.test_runs.find({}, {'_id': 0}).sort('timestamp', -1).limit(10)
+    db = await _ensure_mongo()
+    if db is not None:
+        cursor = db.test_runs.find({}, {'_id': 0}).sort('timestamp', -1).limit(10)
         runs = await cursor.to_list(length=10)
 
     if not runs:
@@ -153,8 +162,9 @@ async def get_runs():
 async def download_report(run_id: str, format: str = 'html'):
     run_result = None
 
-    if mongo_store.db is not None:
-        run_result = await mongo_store.db.test_runs.find_one({'runId': run_id}, {'_id': 0})
+    db = await _ensure_mongo()
+    if db is not None:
+        run_result = await db.test_runs.find_one({'runId': run_id}, {'_id': 0})
 
     if run_result is None:
         run_result = RUN_CACHE.get(run_id)

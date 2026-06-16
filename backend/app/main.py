@@ -29,7 +29,11 @@ app.add_middleware(
 
 @app.get('/health')
 async def health():
-    return {'status': 'ok', 'mongoConnected': mongo_store.db is not None}
+    mongo_connected = await mongo_store.ensure_connected()
+    payload = {'status': 'ok', 'mongoConnected': mongo_connected}
+    if not mongo_connected and mongo_store.last_error:
+        payload['mongoError'] = mongo_store.last_error
+    return payload
 
 
 @app.get('/favicon.ico')

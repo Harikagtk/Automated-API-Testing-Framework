@@ -3,7 +3,6 @@ from collections import Counter
 from typing import Any
 
 import yaml
-from openapi_spec_validator import validate_spec
 
 
 def parse_spec_text(spec_text: str) -> dict[str, Any]:
@@ -26,11 +25,7 @@ def parse_spec_text(spec_text: str) -> dict[str, Any]:
 
 
 def summarize_spec(spec: dict[str, Any]) -> dict[str, Any]:
-    try:
-        validate_spec(spec)
-        validation = 'valid'
-    except Exception as exc:
-        validation = f'invalid: {exc}'
+    validation = 'skipped for performance'
 
     info = spec.get('info', {}) if isinstance(spec.get('info'), dict) else {}
     paths = spec.get('paths', {}) if isinstance(spec.get('paths'), dict) else {}
